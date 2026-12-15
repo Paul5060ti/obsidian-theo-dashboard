@@ -1,0 +1,9 @@
+{
+  "id": "theo-dashboard",
+  "name": "Tableau de bord",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Calendrier hebdomadaire natif (depuis la sync ADE), tableau de bord avec liens vers les notes principales, liens web et lanceur rapide. Assorti au thème.",
+  "author": "Theo + Hermes",
+  "isDesktopOnly": true
+}
