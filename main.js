@@ -663,7 +663,8 @@ class TableauDashboard extends Plugin {
       const file = this.app.vault.getAbstractFileByPath(this.settings.listNote);
       if (!file) return [];
       const text = await this.app.vault.read(file);
-      const line = text.split('\n').find(l => /^\s*#{1,6}\s/.test(l)) || '';
+      // La ligne source peut être encadrée de %%…%% (invisible en lecture) : on les retire avant de chercher
+      const line = text.split('\n').map(l => l.replace(/%%/g, '')).find(l => /^\s*#{1,6}\s/.test(l)) || '';
       const out = [];
       const re = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
       let m;
