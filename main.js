@@ -669,6 +669,8 @@ class TableauDashboard extends Plugin {
       const re = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
       let m;
       while ((m = re.exec(line))) out.push(m[1].trim());
+      // Aucune ligne-titre dans la note (bloc %% retiré) : on retombe sur la liste par défaut
+      if (!out.length) return ['Cours L1', 'Divertissement', 'Projets et objectifs', 'Notes journalières', 'Questions diverses.base'];
       return out;
     } catch (e) { return []; }
   }
