@@ -96,6 +96,10 @@ function isoStr(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2
 function isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
 function parseHM(s) { const m = /^(\d{1,2})\s*[h:]\s*(\d{2})/.exec(String(s || '').trim()); return m ? (+m[1]) * 60 + (+m[2]) : null; }
 function hmToLabel(min) { return `${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`; }
+function fmtHM(min) { // même convention que le plugin pomodoro (« 45 min », « 1 h 05 »)
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${pad2(min % 60)}`;
+}
 // placement des événements qui se chevauchent : colonnes côte à côte
 function layoutDay(evs) {
   const sorted = [...evs].sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
@@ -650,6 +654,18 @@ class TableauDashboard extends Plugin {
       chip.addEventListener('click', () => window.open(l.url, '_blank'));
     }
 
+    // Pomodoro — suivi du jour (entre Liens et calendrier)
+    const pomo = await this.pomoToday();
+    if (pomo) {
+      const pomoSec = root.createDiv('tbd-sec');
+      pomoSec.createDiv('tbd-sec-head').setText('🍅 Pomodoro');
+      const line = pomoSec.createDiv('tbd-muted');
+      const parts = [];
+      if (pomo.count) parts.push(`${pomo.count} pomodoro${pomo.count > 1 ? 's' : ''}`);
+      if (pomo.totalMin) parts.push(`Révision : ${fmtHM(pomo.totalMin)}`);
+      line.setText(parts.length ? parts.join(' · ') : 'Rien de pointé aujourd\'hui');
+    }
+
     // Calendrier de la semaine
     const calSec = root.createDiv('tbd-sec');
     const calHost = calSec.createDiv('tbd-cal-host');
@@ -673,6 +689,26 @@ class TableauDashboard extends Plugin {
       if (!out.length) return ['Cours L1', 'Divertissement', 'Projets et objectifs', 'Notes journalières', 'Questions diverses.base'];
       return out;
     } catch (e) { return []; }
+  }
+
+  // Stats pomodoro du jour — même convention « Révision » unifiée que le plugin pomodoro-custom
+  // (records en racine du vault : <count> par jour + entrées chrono-* ; lecture seule, jamais d'écriture)
+  async pomoToday() {
+    try {
+      const raw = await this.app.vault.adapter.read('pomodoro-records.json');
+      const data = JSON.parse(raw);
+      const key = todayStr();
+      const rec = data[key];
+      const count = rec && rec.count ? rec.count : 0;
+      let chronoMin = 0;
+      for (const k of Object.keys(data)) {
+        const c = data[k];
+        if (k.startsWith('chrono-') && c && c.day === key) chronoMin += c.min || 0;
+      }
+      const pp = this.app.plugins && this.app.plugins.plugins ? this.app.plugins.plugins['pomodoro-custom'] : null;
+      const pomoMin = (pp && pp.settings && pp.settings.pomodoroMinutes) || 25;
+      return { count, totalMin: count * pomoMin + chronoMin };
+    } catch (e) { return null; }
   }
 
   // Ouvre une note par son nom de lien wiki ([[Cours L1]], [[Questions diverses.base]]…)
