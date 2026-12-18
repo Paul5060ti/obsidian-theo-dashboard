@@ -654,17 +654,9 @@ class TableauDashboard extends Plugin {
       chip.addEventListener('click', () => window.open(l.url, '_blank'));
     }
 
-    // Pomodoro — suivi du jour (entre Liens et calendrier)
-    const pomo = await this.pomoToday();
-    if (pomo) {
-      const pomoSec = root.createDiv('tbd-sec');
-      pomoSec.createDiv('tbd-sec-head').setText('🍅 Pomodoro');
-      const line = pomoSec.createDiv('tbd-muted');
-      const parts = [];
-      if (pomo.count) parts.push(`${pomo.count} pomodoro${pomo.count > 1 ? 's' : ''}`);
-      if (pomo.totalMin) parts.push(`Révision : ${fmtHM(pomo.totalMin)}`);
-      line.setText(parts.length ? parts.join(' · ') : 'Rien de pointé aujourd\'hui');
-    }
+    // Pomodoro — graphe hebdomadaire (records du plugin pomodoro-custom, lecture seule)
+    const pomoSec = root.createDiv('tbd-sec');
+    await this.renderPomoSection(pomoSec);
 
     // Calendrier de la semaine
     const calSec = root.createDiv('tbd-sec');
@@ -691,24 +683,74 @@ class TableauDashboard extends Plugin {
     } catch (e) { return []; }
   }
 
-  // Stats pomodoro du jour — même convention « Révision » unifiée que le plugin pomodoro-custom
-  // (records en racine du vault : <count> par jour + entrées chrono-* ; lecture seule, jamais d'écriture)
-  async pomoToday() {
+  // Graphe hebdomadaire du plugin pomodoro-custom — même convention « Révision » unifiée
+  // (records en racine du vault : count par jour + entrées chrono-*). Lecture seule, jamais d'écriture.
+  async renderPomoSection(host) {
+    host.empty();
+    host.createDiv('tbd-sec-head').setText('🍅 Pomodoro');
+    let days = null;
     try {
       const raw = await this.app.vault.adapter.read('pomodoro-records.json');
       const data = JSON.parse(raw);
-      const key = todayStr();
-      const rec = data[key];
-      const count = rec && rec.count ? rec.count : 0;
-      let chronoMin = 0;
-      for (const k of Object.keys(data)) {
-        const c = data[k];
-        if (k.startsWith('chrono-') && c && c.day === key) chronoMin += c.min || 0;
-      }
       const pp = this.app.plugins && this.app.plugins.plugins ? this.app.plugins.plugins['pomodoro-custom'] : null;
       const pomoMin = (pp && pp.settings && pp.settings.pomodoroMinutes) || 25;
-      return { count, totalMin: count * pomoMin + chronoMin };
-    } catch (e) { return null; }
+      const off = this._pomoWeekOffset || 0;
+      const monday = new Date(); monday.setHours(0, 0, 0, 0);
+      monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) + off * 7);
+      days = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday); d.setDate(d.getDate() + i);
+        const key = isoStr(d);
+        const rec = data[key];
+        const count = rec && rec.count ? rec.count : 0;
+        let chronoMin = 0;
+        for (const k of Object.keys(data)) {
+          const c = data[k];
+          if (k.startsWith('chrono-') && c && c.day === key) chronoMin += c.min || 0;
+        }
+        days.push({ date: d, count, totalMin: count * pomoMin + chronoMin });
+      }
+    } catch (e) { days = null; }
+    if (!days) { host.createDiv('tbd-muted').setText('Suivi pomodoro indisponible'); return; }
+
+    // Navigateur de semaine (même interaction que le plugin pomodoro)
+    const nav = host.createDiv('tbd-cal-nav');
+    const prev = nav.createEl('button', { text: '‹', cls: 'tbd-nav-btn' });
+    const label = nav.createDiv('tbd-cal-label');
+    label.setText(fmtRangeLabel(days.map(d => d.date)));
+    const next = nav.createEl('button', { text: '›', cls: 'tbd-nav-btn' });
+    const todayBtn = nav.createEl('button', { text: 'Aujourd\u2019hui', cls: 'tbd-mini-btn' });
+    const go = (o) => { this._pomoWeekOffset = o; this.renderPomoSection(host); };
+    prev.addEventListener('click', () => go((this._pomoWeekOffset || 0) - 1));
+    next.addEventListener('click', () => { if ((this._pomoWeekOffset || 0) < 0) go((this._pomoWeekOffset || 0) + 1); });
+    todayBtn.addEventListener('click', () => go(0));
+
+    // Graphique : barres à l'échelle du temps de révision total de la semaine
+    const maxMin = Math.max(1, ...days.map(x => x.totalMin));
+    const todayKey = isoStr(new Date());
+    const grid = host.createDiv('tbd-pomo-grid');
+    days.forEach((day) => {
+      const col = grid.createDiv('tbd-pomo-col');
+      if (day.totalMin === 0) col.addClass('tbd-pomo-col-empty');
+      if (isoStr(day.date) === todayKey) col.addClass('tbd-pomo-col-today');
+      const barWrap = col.createDiv('tbd-pomo-bar-wrap');
+      const bar = barWrap.createDiv('tbd-pomo-bar');
+      const pct = Math.round((day.totalMin / maxMin) * 100);
+      bar.style.height = (day.totalMin > 0 ? Math.max(8, pct) : 0) + '%';
+      bar.setAttribute('aria-label', day.totalMin > 0
+        ? `${fmtHM(day.totalMin)} de révision · ${day.count} pomodoro${day.count > 1 ? 's' : ''}`
+        : 'Aucune révision');
+      // Le chiffre sous la barre reste le nombre de pomodoros
+      col.createDiv({ cls: 'tbd-pomo-count', text: String(day.count) });
+      col.createDiv({ cls: 'tbd-pomo-label', text: FR_DAYS[day.date.getDay()] });
+    });
+
+    const totalPomo = days.reduce((a, d) => a + d.count, 0);
+    const totalMin = days.reduce((a, d) => a + d.totalMin, 0);
+    const parts = [];
+    if (totalPomo > 0) parts.push(`${totalPomo} pomodoro${totalPomo > 1 ? 's' : ''}`);
+    if (totalMin > 0) parts.push(`Révision : ${fmtHM(totalMin)}`);
+    host.createDiv('tbd-pomo-legend').setText(parts.length ? `Semaine · ${parts.join(' · ')}` : 'Semaine · aucune révision');
   }
 
   // Ouvre une note par son nom de lien wiki ([[Cours L1]], [[Questions diverses.base]]…)
