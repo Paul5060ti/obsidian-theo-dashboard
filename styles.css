@@ -201,7 +201,8 @@
   padding: 2px;
 }
 .tbd-pomo-bar {
-  width: 70%;
+  width: 50%;
+  max-width: 26px;
   min-height: 3px;
   background: var(--interactive-accent);
   border-radius: 5px 5px 2px 2px;
