@@ -138,7 +138,13 @@
 .tbd-empty, .tbd-muted { color: var(--text-muted); font-size: 0.85rem; }
 
 /* --- sections du dashboard --- */
-.tbd-dash { display: flex; flex-direction: column; gap: 20px; }
+.tbd-dash { display: flex; flex-direction: column; gap: 14px; }
+.tbd-sec {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--background-secondary) 50%, var(--background-primary));
+  padding: 12px 14px;
+}
 .tbd-sec-head {
   display: flex;
   align-items: center;
