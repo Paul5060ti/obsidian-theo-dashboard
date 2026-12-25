@@ -724,6 +724,10 @@ class TableauDashboard extends Plugin {
     prev.addEventListener('click', () => go((this._pomoWeekOffset || 0) - 1));
     next.addEventListener('click', () => { if ((this._pomoWeekOffset || 0) < 0) go((this._pomoWeekOffset || 0) + 1); });
     todayBtn.addEventListener('click', () => go(0));
+    // Rafraîchissement discret du suivi : relit pomodoro-records.json et redessine la section,
+    // sans avoir à rouvrir la note (le bloc ```dashboard ne se redessine qu'à l'ouverture).
+    const refreshBtn = nav.createEl('button', { text: '↻', cls: 'tbd-nav-btn', attr: { title: 'Rafraîchir le suivi de révision' } });
+    refreshBtn.addEventListener('click', () => { this.renderPomoSection(host); new Notice('Suivi de révision actualisé'); });
 
     // Graphique : barres à l'échelle du temps de révision total de la semaine
     const maxMin = Math.max(1, ...days.map(x => x.totalMin));
