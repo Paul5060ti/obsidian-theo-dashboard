@@ -650,13 +650,15 @@ class TableauDashboard extends Plugin {
       }
     }
 
-    // Liens web
-    const linksSec = root.createDiv('tbd-sec');
-    linksSec.createDiv('tbd-sec-head').setText('🔗 Liens');
-    const row = linksSec.createDiv('tbd-links');
-    for (const l of (this.settings.webLinks || [])) {
-      const chip = row.createEl('button', { cls: 'tbd-chip', text: l.name });
-      chip.addEventListener('click', () => window.open(l.url, '_blank'));
+    // Liens web — PC uniquement : sur mobile Theo a les applis natives (27/12)
+    if (!Platform.isMobile) {
+      const linksSec = root.createDiv('tbd-sec');
+      linksSec.createDiv('tbd-sec-head').setText('🔗 Liens');
+      const row = linksSec.createDiv('tbd-links');
+      for (const l of (this.settings.webLinks || [])) {
+        const chip = row.createEl('button', { cls: 'tbd-chip', text: l.name });
+        chip.addEventListener('click', () => window.open(l.url, '_blank'));
+      }
     }
 
     // Pomodoro — graphe hebdomadaire (records du plugin pomodoro-custom, lecture seule)
@@ -850,7 +852,8 @@ class QuickOpenModal extends SuggestModal {
   }
   getItems(query) {
     const q = norm(query.trim());
-    const web = (this.plugin.settings.webLinks || []).map(l => ({ kind: 'web', label: l.name, url: l.url }));
+    // Mobile : pas de liens web (applis natives de Theo) — notes uniquement
+    const web = Platform.isMobile ? [] : (this.plugin.settings.webLinks || []).map(l => ({ kind: 'web', label: l.name, url: l.url }));
     const notes = this.app.vault.getFiles()
       .filter(f => !f.path.startsWith('.') && f.extension === 'md')
       .map(f => ({ kind: 'note', label: f.basename, file: f }));
