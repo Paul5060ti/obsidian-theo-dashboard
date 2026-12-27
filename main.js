@@ -4,7 +4,7 @@
  * - Lanceur rapide : fuzzy search liens web + notes (commande, raccourci configurable)
  * Aucune couleur codée en dur : tout via variables CSS d'Obsidian (assortit Primary/clair/sombre).
  */
-const { Plugin, ItemView, PluginSettingTab, Setting, SuggestModal, Notice, setIcon, Modal } = require('obsidian');
+const { Plugin, ItemView, PluginSettingTab, Setting, SuggestModal, Notice, setIcon, Modal, Platform } = require('obsidian');
 
 const VIEW_TYPE_DASH = 'theo-dashboard-view';
 const FR_DAYS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
@@ -231,6 +231,7 @@ function notionEndMin(dateObj) {
   return m ? (+m[1]) * 60 + (+m[2]) : null;
 }
 function notionTokenFromEnv() {
+  if (Platform.isMobile) return ''; // pas de ~/.hermes/.env sur mobile
   try {
     const fs = require('fs');
     const line = fs.readFileSync('/home/Theo/.hermes/.env', 'utf8').split('\n').find(l => l.startsWith('NOTION_API_KEY='));
@@ -279,6 +280,8 @@ class TableauDashboard extends Plugin {
     this.settings.webLinks = this.settings.webLinks || DEFAULT_SETTINGS.webLinks;
 
     this.registerMarkdownCodeBlockProcessor('emploi-du-temps', (source, el) => {
+      // Mobile : pas de Node (Notion/ADE) — le calendrier reste sur PC (Theo 27/12)
+      if (Platform.isMobile) { el.empty(); el.createDiv('tbd-muted').setText('Calendrier : disponible sur PC.'); return; }
       el._tbdOffset = el._tbdOffset || 0;
       this.renderCalendar(el, el._tbdOffset).catch(e => { el.empty(); el.createDiv('tbd-empty').setText('Erreur calendrier : ' + e.message); });
     });
@@ -314,6 +317,7 @@ class TableauDashboard extends Plugin {
 
   /* --- données --- */
   readPlanning(year, week) {
+    if (Platform.isMobile) return null; // pas de Node sur mobile
     try {
       const fs = require('fs');
       const path = require('path');
@@ -344,6 +348,7 @@ class TableauDashboard extends Plugin {
   getToken() { return (this.settings.notionToken || '').trim() || notionTokenFromEnv(); }
 
   async notionRequest(path, { method = 'GET', body } = {}) {
+    if (Platform.isMobile) throw new Error('Notion : indisponible sur mobile');
     // Notion/Cloudflare refuse le client HTTP d'Obsidian (requestUrl -> 401) alors que
     // curl passe : on délègue donc l'appel à curl (plugin desktop = accès Node complet).
     // Le jeton transite par stdin (config curl « -K - »), jamais en ligne de commande.
@@ -658,11 +663,14 @@ class TableauDashboard extends Plugin {
     const pomoSec = root.createDiv('tbd-sec');
     await this.renderPomoSection(pomoSec);
 
-    // Calendrier de la semaine
-    const calSec = root.createDiv('tbd-sec');
-    const calHost = calSec.createDiv('tbd-cal-host');
-    calHost._tbdOffset = offset || 0;
-    this.renderCalendar(calHost, calHost._tbdOffset).catch(() => {});
+    // Calendrier de la semaine — PC uniquement (Notion/ADE exigent Node).
+    // Sur mobile le dashboard reste « Mes notes + Liens + Pomodoro » (Theo 27/12).
+    if (!Platform.isMobile) {
+      const calSec = root.createDiv('tbd-sec');
+      const calHost = calSec.createDiv('tbd-cal-host');
+      calHost._tbdOffset = offset || 0;
+      this.renderCalendar(calHost, calHost._tbdOffset).catch(() => {});
+    }
   }
 
   // Noms des liens wiki de la 1re ligne de titre d'une note (ceux affichés en « Mes notes »)
